@@ -1,4 +1,112 @@
-import SSHConfig, {Directive, Line, LineType, parse, Section} from 'ssh-config';
+import { Directive, Line, LineType, Section } from 'ssh-config';
+import * as keychain from '@app/keychain/keychain';
+import { ErrNotFound } from '@app/keychain/error';
+
+export type Options = string |
+    'Host' |
+    'Match' |
+    'AddKeysToAgent' |
+    'AddressFamily' |
+    'BatchMode' |
+    'BindAddress' |
+    'BindInterface' |
+    'CanonicalDomains' |
+    'CanonicalizeFallbackLocal' |
+    'CanonicalizeHostname' |
+    'CanonicalizeMaxDots' |
+    'CanonicalizePermittedCNAMEs' |
+    'CASignatureAlgorithms' |
+    'CertificateFile' |
+    'ChannelTimeout' |
+    'CheckHostIP' |
+    'Ciphers' |
+    'ClearAllForwardings' |
+    'Compression' |
+    'ConnectionAttempts' |
+    'ConnectTimeout' |
+    'ControlMaster' |
+    'ControlPath' |
+    'ControlPersist' |
+    'DynamicForward' |
+    'EnableEscapeCommandline' |
+    'EnableSSHKeysign' |
+    'EscapeChar' |
+    'ExitOnForwardFailure' |
+    'FingerprintHash' |
+    'ForkAfterAuthentication' |
+    'ForwardAgent' |
+    'ForwardX11' |
+    'ForwardX11Timeout' |
+    'ForwardX11Trusted' |
+    'GatewayPorts' |
+    'GlobalKnownHostsFile' |
+    'GSSAPIAuthentication' |
+    'GSSAPIDelegateCredentials' |
+    'HashKnownHosts' |
+    'HostbasedAcceptedAlgorithms' |
+    'HostbasedAuthentication' |
+    'HostKeyAlgorithms' |
+    'HostKeyAlias' |
+    'Hostname' |
+    'IdentitiesOnly' |
+    'IdentityAgent' |
+    'IdentityFile' |
+    'IgnoreUnknown' |
+    'Include' |
+    'IPQoS' |
+    'KbdInteractiveAuthentication' |
+    'KbdInteractiveDevices' |
+    'KexAlgorithms' |
+    'KnownHostsCommand' |
+    'LocalCommand' |
+    'LocalForward' |
+    'LogLevel' |
+    'LogVerbose' |
+    'MACs' |
+    'NoHostAuthenticationForLocalhost' |
+    'NumberOfPasswordPrompts' |
+    'ObscureKeystrokeTiming' |
+    'PasswordAuthentication' |
+    'PermitLocalCommand' |
+    'PermitRemoteOpen' |
+    'PKCS11Provider' |
+    'Port' |
+    'PreferredAuthentications' |
+    'ProxyCommand' |
+    'ProxyJump' |
+    'ProxyUseFdpass' |
+    'PubkeyAcceptedAlgorithms' |
+    'PubkeyAuthentication' |
+    'RekeyLimit' |
+    'RemoteCommand' |
+    'RemoteForward' |
+    'RequestTTY' |
+    'RequiredRSASize' |
+    'RevokedHostKeys' |
+    'SecurityKeyProvider' |
+    'SendEnv' |
+    'ServerAliveCountMax' |
+    'ServerAliveInterval' |
+    'SessionType' |
+    'SetEnv' |
+    'StdinNull' |
+    'StreamLocalBindMask' |
+    'StreamLocalBindUnlink' |
+    'StrictHostKeyChecking' |
+    'SyslogFacility' |
+    'TCPKeepAlive' |
+    'Tag' |
+    'Tunnel' |
+    'TunnelDevice' |
+    'UpdateHostKeys' |
+    'User' |
+    'UserKnownHostsFile' |
+    'VerifyHostKeyDNS' |
+    'VersionAddendum' |
+    'VisualHostKey' |
+    'XAuthLocation';
+
+export type HostOptions = Record<Options, string>;
 
 export default class Host {
     public key: string;
@@ -6,8 +114,8 @@ export default class Host {
     public port: string;
     public user: string;
     public identityFile: string;
-    public options: Record<string, string>;
-    public credentials: Record<string, string>;
+    public options: HostOptions;
+    private creds: keychain.Record | null = null;
 
     public constructor() {
         this.key = '';
@@ -15,43 +123,63 @@ export default class Host {
         this.port = '';
         this.user = '';
         this.identityFile = '';
-        this.credentials = {};
         this.options = {};
     }
-
 
     public static createFromConfig(h: Section): Host {
         const hh = new Host();
         hh.options = {};
-        hh.credentials = {};
-        hh.key = h.value as string;
+        hh.key = Array.isArray(h.value) ? h.value.map((v) => v.val).join(' ') : String(h.value ?? '');
 
-        for (const nn of h.config) {
+        for (const nn of h.config ?? []) {
             const node = nn as Line;
-            switch (node.type) {
-                case LineType.DIRECTIVE:
-                    const c = node as Directive;
-                    switch (c.param.toLowerCase()) {
-                        case 'hostname':
-                            hh.hostname = c.value as string;
-                            break;
-                        case 'port':
-                            hh.port = c.value as string;
-                            break;
-                        case 'user':
-                            hh.user = c.value as string;
-                            hh.credentials.username = c.value as string;
-                            break;
-                        case 'identityfile':
-                            hh.identityFile = c.value as string;
-                            hh.credentials.identityFile = c.value as string;
-                            break;
-                        default:
-                            hh.options[c.param] = c.value as string;
-                    }
+            if (node.type === LineType.DIRECTIVE) {
+                const c = node as Directive;
+                const val = typeof c.value === 'string' ? c.value : String(c.value ?? '');
+                switch (c.param.toLowerCase()) {
+                    case 'hostname':
+                        hh.hostname = val;
+                        break;
+                    case 'port':
+                        hh.port = val;
+                        break;
+                    case 'user':
+                        hh.user = val;
+                        break;
+                    case 'identityfile':
+                        hh.identityFile = val;
+                        break;
+                    default:
+                        hh.options[c.param] = val;
+                }
             }
         }
 
-        return hh
+        return hh;
+    }
+
+    public async password(): Promise<string> {
+        await this.readKeychain();
+        return this.creds?.password ?? '';
+    }
+
+    public async privateKey(): Promise<string> {
+        await this.readKeychain();
+        return this.creds?.privateKey ?? '';
+    }
+
+    private async readKeychain(): Promise<void> {
+        if (this.creds !== null) {
+            return;
+        }
+        try {
+            this.creds = await keychain.Get(this.key);
+        } catch (err) {
+            if (err instanceof ErrNotFound) {
+                this.creds = new keychain.Record();
+                return;
+            }
+            throw err;
+        }
     }
 }

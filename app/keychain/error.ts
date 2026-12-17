@@ -1,21 +1,9 @@
-// package keychain
-//
-// import "fmt"
-//
-// type ErrNotFound struct {
-//     Key string
-// }
+export class ErrNotFound extends Error {
+    public readonly key: string;
 
-import {sprintf} from "@app/utils";
-
-export type ErrorNotFound = {
-    key: string;
-}
-
-// func (err ErrNotFound) Error() string {
-//     return fmt.Sprintf("Record for host %s not found", err.Key)
-// }
-
-export function error(err: ErrorNotFound): string {
-    return sprintf("Record for host %s not found", err.key)
+    constructor(key: string) {
+        super(`Record for host ${key} not found`);
+        this.name = 'ErrNotFound';
+        this.key = key;
+    }
 }
