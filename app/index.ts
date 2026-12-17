@@ -52,6 +52,15 @@ const SERVER_COMPLETION_COMMANDS = new Set(['show', 'add', 'remove', 'to', 'at']
         .demandCommand(1, '')
         .strict()
         .fail((msg, err) => {
+            if (
+                err &&
+                (err.name === 'ExitPromptError' ||
+                    err.name === 'AbortPromptError' ||
+                    err.name === 'PromptCancelledError')
+            ) {
+                process.stdout.write('\x1B[?25h');
+                process.exit(0);
+            }
             const message = err ? err.message : msg;
             if (message) {
                 console.error(ansiColors.red(`Error: ${message}`));
