@@ -124,7 +124,11 @@ export const searchableSelect = createPrompt<string, SearchConfig>((config, done
             ? theme.style.error('No results found')
             : '';
 
-    return [[prefix, message, searchStr].filter(Boolean).join(' '), error || page, helpLine]
-        .filter(Boolean)
-        .join('\n');
+    const pageLines = page ? page.split('\n') : [];
+    while (pageLines.length < pageSize) {
+        pageLines.push('');
+    }
+    const body = error ? error : pageLines.join('\n');
+
+    return [[prefix, message, searchStr].filter(Boolean).join(' '), body, '', helpLine].join('\n');
 });
