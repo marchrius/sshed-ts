@@ -49,3 +49,49 @@ else
 fi
 
 echo "Installed ${BIN_NAME} to ${INSTALL_DIR}/${BIN_NAME}"
+
+install_file() {
+  local src="$1"
+  local dest="$2"
+  local dir
+  dir="$(dirname "$dest")"
+  if [ -w "$dir" ] 2>/dev/null || { [ ! -d "$dir" ] && [ -w "$(dirname "$dir")" ] 2>/dev/null; }; then
+    mkdir -p "$dir"
+    install -m 644 "$src" "$dest"
+  else
+    sudo mkdir -p "$dir"
+    sudo install -m 644 "$src" "$dest"
+  fi
+}
+
+# Install Zsh completion if zsh is available
+if command -v zsh >/dev/null 2>&1; then
+  ZSH_COMP_TMP="$(mktemp)"
+  if SHELL="$(command -v zsh)" "${INSTALL_DIR}/${BIN_NAME}" completion > "$ZSH_COMP_TMP" 2>/dev/null; then
+    ZSH_SITE_DIR="/usr/local/share/zsh/site-functions"
+    install_file "$ZSH_COMP_TMP" "${ZSH_SITE_DIR}/_${BIN_NAME}"
+    echo "Installed Zsh completion to ${ZSH_SITE_DIR}/_${BIN_NAME}"
+  fi
+  rm -f "$ZSH_COMP_TMP"
+fi
+
+# Install Bash completion if bash-completion directory exists or bash is active
+if command -v bash >/dev/null 2>&1; then
+  BASH_COMP_DIR=""
+  if [ -d "/usr/share/bash-completion/completions" ]; then
+    BASH_COMP_DIR="/usr/share/bash-completion/completions"
+  elif [ -d "/etc/bash_completion.d" ]; then
+    BASH_COMP_DIR="/etc/bash_completion.d"
+  elif [ -d "/usr/local/etc/bash_completion.d" ]; then
+    BASH_COMP_DIR="/usr/local/etc/bash_completion.d"
+  fi
+
+  if [ -n "$BASH_COMP_DIR" ]; then
+    BASH_COMP_TMP="$(mktemp)"
+    if SHELL="$(command -v bash)" "${INSTALL_DIR}/${BIN_NAME}" completion > "$BASH_COMP_TMP" 2>/dev/null; then
+      install_file "$BASH_COMP_TMP" "${BASH_COMP_DIR}/${BIN_NAME}"
+      echo "Installed Bash completion to ${BASH_COMP_DIR}/${BIN_NAME}"
+    fi
+    rm -f "$BASH_COMP_TMP"
+  fi
+fi
