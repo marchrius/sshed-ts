@@ -21,9 +21,9 @@ const action = async (args: ArgumentsCamelCase): Promise<void> => {
             if (!srv) {
                 throw new Error('host not found');
             }
-            const { cmdLine, cleanup } = await prepareSshCommand(config, bin, srv, false, command!);
+            const { argv, cleanup } = await prepareSshCommand(config, bin, srv, false, command!);
             try {
-                const output = await runShellCapture(cmdLine);
+                const output = await runShellCapture(argv);
                 process.stdout.write(`${ansiColors.yellow(srv.key)}:\r\n`);
                 console.log(output);
             } finally {

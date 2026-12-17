@@ -15,9 +15,9 @@ const action = async (args: ArgumentsCamelCase): Promise<void> => {
     }
 
     const verbose = Boolean(args['verbose']);
-    const { cmdLine, cleanup } = await prepareSshCommand(config, bin, srv, verbose, '');
+    const { argv, cleanup } = await prepareSshCommand(config, bin, srv, verbose, '');
     try {
-        const code = await runShellInteractive(cmdLine);
+        const code = await runShellInteractive(argv);
         if (code !== 0) {
             process.exitCode = code;
         }

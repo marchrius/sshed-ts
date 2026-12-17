@@ -3,8 +3,8 @@ import { tmpdir, userInfo } from 'os';
 import { join } from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { ArgumentsCamelCase } from 'yargs';
-import { checkbox, confirm, password } from '@inquirer/prompts';
-import { searchableSelect } from '@app/command/searchPrompt';
+import { confirm, password } from '@inquirer/prompts';
+import { searchableCheckbox, searchableSelect } from '@app/command/searchPrompt';
 import ansiColors from 'ansi-colors';
 import SSH, { Config } from '@app/model/config';
 import Host from '@app/model/host';
@@ -69,7 +69,7 @@ export async function askServersKeys(config: Config): Promise<string[]> {
     if (hosts.length === 0) {
         throw new Error('Servers list is empty');
     }
-    return checkbox({
+    return searchableCheckbox({
         message: 'Choose servers:',
         choices: hosts.map((h) => ({ name: h, value: h })),
         pageSize: 16,
@@ -78,7 +78,7 @@ export async function askServersKeys(config: Config): Promise<string[]> {
 }
 
 export interface PreparedCommand {
-    cmdLine: string;
+    argv: string[];
     cleanup: () => void;
 }
 
@@ -90,18 +90,18 @@ export async function prepareSshCommand(
     command: string
 ): Promise<PreparedCommand> {
     const username = srv.user !== '' ? srv.user : userInfo().username;
-    const args: string[] = [];
+    const argv: string[] = [];
 
     const pw = await srv.password();
     if (pw !== '') {
-        args.push('sshpass', `-p ${pw}`);
+        argv.push('sshpass', '-p', pw);
     }
 
     const sshConfigFile =
         srv.sourceFile && !config.isIncludedByMain(srv.sourceFile)
             ? srv.sourceFile
             : config.path;
-    args.push(bin, `-F ${sshConfigFile}`);
+    argv.push(bin, '-F', sshConfigFile);
 
     let tempKeyFile: string | null = null;
     const pk = await srv.privateKey();
@@ -112,30 +112,29 @@ export async function prepareSshCommand(
     }
 
     if (srv.user !== '') {
-        args.push(`${username}@${srv.hostname}`);
+        argv.push(`${username}@${srv.hostname}`);
     } else {
-        args.push(srv.hostname);
+        argv.push(srv.hostname);
     }
 
     if (srv.port !== '') {
-        args.push(`-p ${srv.port}`);
+        argv.push('-p', srv.port);
     }
 
     if (srv.identityFile !== '') {
-        args.push(`-i ${srv.identityFile}`);
+        argv.push('-i', srv.identityFile);
     }
 
     if (verbose) {
-        args.push('-v');
+        argv.push('-v');
     }
 
     if (command !== '') {
-        args.push(command);
+        argv.push(command);
     }
 
-    const cmdLine = args.join(' ');
     if (verbose) {
-        process.stdout.write(`${ansiColors.green('Executing')}: ${cmdLine}\r\n`);
+        process.stdout.write(`${ansiColors.green('Executing')}: ${argv.join(' ')}\r\n`);
     }
 
     const cleanup = () => {
@@ -148,21 +147,17 @@ export async function prepareSshCommand(
         }
     };
 
-    return { cmdLine, cleanup };
+    return { argv, cleanup };
 }
 
-export function runShellInteractive(cmdLine: string): Promise<number> {
+export function runShellInteractive(argv: string[]): Promise<number> {
     if (process.stdin.isTTY && typeof process.stdin.setRawMode === 'function') {
         process.stdin.setRawMode(false);
     }
     process.stdin.pause();
 
-    const isWindows = process.platform === 'win32';
-    const shell = isWindows ? 'cmd' : 'sh';
-    const shellArgs = isWindows ? ['/C', cmdLine] : ['-c', cmdLine];
-
     if (typeof Bun !== 'undefined') {
-        const result = Bun.spawnSync([shell, ...shellArgs], {
+        const result = Bun.spawnSync(argv, {
             stdin: 'inherit',
             stdout: 'inherit',
             stderr: 'inherit',
@@ -170,27 +165,27 @@ export function runShellInteractive(cmdLine: string): Promise<number> {
         return Promise.resolve(result.exitCode ?? 0);
     }
 
-    const result = spawnSync(shell, shellArgs, { stdio: 'inherit' });
+    const result = spawnSync(argv[0], argv.slice(1), { stdio: 'inherit' });
     if (result.error) {
         return Promise.reject(result.error);
     }
     return Promise.resolve(result.status ?? 0);
 }
 
-export function runShellCapture(cmdLine: string): Promise<string> {
+export function runShellCapture(argv: string[]): Promise<string> {
     return new Promise((resolve, reject) => {
-        const isWindows = process.platform === 'win32';
-        const shell = isWindows ? 'cmd' : 'sh';
-        const shellArgs = isWindows ? ['/C', cmdLine] : ['-c', cmdLine];
-        const child = spawn(shell, shellArgs, { stdio: ['inherit', 'pipe', 'inherit'] });
-        const chunks: Buffer[] = [];
-        child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk));
+        const child = spawn(argv[0], argv.slice(1), { stdio: ['ignore', 'pipe', 'pipe'] });
+        const outChunks: Buffer[] = [];
+        const errChunks: Buffer[] = [];
+        child.stdout?.on('data', (chunk: Buffer) => outChunks.push(chunk));
+        child.stderr?.on('data', (chunk: Buffer) => errChunks.push(chunk));
         child.on('error', reject);
         child.on('close', (code) => {
             if (code !== 0) {
-                reject(new Error(`Command exited with code ${code}`));
+                const errText = Buffer.concat(errChunks).toString('utf8').trim();
+                reject(new Error(errText || `Command exited with code ${code}`));
             } else {
-                resolve(Buffer.concat(chunks).toString('utf8'));
+                resolve(Buffer.concat(outChunks).toString('utf8'));
             }
         });
     });
