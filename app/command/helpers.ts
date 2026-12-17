@@ -190,3 +190,35 @@ export function runShellCapture(argv: string[]): Promise<string> {
         });
     });
 }
+
+export function runShellStream(
+    argv: string[],
+    onLine: (line: string, isStderr: boolean) => void
+): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const child = spawn(argv[0], argv.slice(1), { stdio: ['ignore', 'pipe', 'pipe'] });
+        const flushLines = (buf: string, isStderr: boolean): string => {
+            const parts = buf.split(/\r?\n/);
+            const remainder = parts.pop() ?? '';
+            for (const line of parts) {
+                onLine(line, isStderr);
+            }
+            return remainder;
+        };
+
+        let outBuf = '';
+        let errBuf = '';
+        child.stdout?.on('data', (chunk: Buffer) => {
+            outBuf = flushLines(outBuf + chunk.toString('utf8'), false);
+        });
+        child.stderr?.on('data', (chunk: Buffer) => {
+            errBuf = flushLines(errBuf + chunk.toString('utf8'), true);
+        });
+        child.on('error', reject);
+        child.on('close', (code) => {
+            if (outBuf.length > 0) onLine(outBuf, false);
+            if (errBuf.length > 0) onLine(errBuf, true);
+            resolve(code ?? 0);
+        });
+    });
+}
