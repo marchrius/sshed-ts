@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import { tmpdir, userInfo } from 'os';
 import { join } from 'path';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { ArgumentsCamelCase } from 'yargs';
 import { checkbox, confirm, password } from '@inquirer/prompts';
 import { searchableSelect } from '@app/command/searchPrompt';
@@ -152,14 +152,29 @@ export async function prepareSshCommand(
 }
 
 export function runShellInteractive(cmdLine: string): Promise<number> {
-    return new Promise((resolve, reject) => {
-        const isWindows = process.platform === 'win32';
-        const shell = isWindows ? 'cmd' : 'sh';
-        const shellArgs = isWindows ? ['/C', cmdLine] : ['-c', cmdLine];
-        const child = spawn(shell, shellArgs, { stdio: 'inherit' });
-        child.on('error', reject);
-        child.on('close', (code) => resolve(code ?? 0));
-    });
+    if (process.stdin.isTTY && typeof process.stdin.setRawMode === 'function') {
+        process.stdin.setRawMode(false);
+    }
+    process.stdin.pause();
+
+    const isWindows = process.platform === 'win32';
+    const shell = isWindows ? 'cmd' : 'sh';
+    const shellArgs = isWindows ? ['/C', cmdLine] : ['-c', cmdLine];
+
+    if (typeof Bun !== 'undefined') {
+        const result = Bun.spawnSync([shell, ...shellArgs], {
+            stdin: 'inherit',
+            stdout: 'inherit',
+            stderr: 'inherit',
+        });
+        return Promise.resolve(result.exitCode ?? 0);
+    }
+
+    const result = spawnSync(shell, shellArgs, { stdio: 'inherit' });
+    if (result.error) {
+        return Promise.reject(result.error);
+    }
+    return Promise.resolve(result.status ?? 0);
 }
 
 export function runShellCapture(cmdLine: string): Promise<string> {
