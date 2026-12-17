@@ -1,3 +1,4 @@
+import { resolve } from 'path';
 import { ArgumentsCamelCase, CommandModule } from 'yargs';
 import ansiColors from 'ansi-colors';
 import { ConsolePrinter } from '@app/printer';
@@ -23,6 +24,9 @@ const action = async (args: ArgumentsCamelCase): Promise<void> => {
     printer.printf(f, ansiColors.green('User'), ansiColors.white(srv.user));
     if (srv.identityFile !== '') {
         printer.printf(f, ansiColors.green('IdentityFile'), ansiColors.white(srv.identityFile));
+    }
+    if (srv.sourceFile !== '' && resolve(srv.sourceFile) !== resolve(config.path)) {
+        printer.printf(f, ansiColors.green('Source'), ansiColors.white(srv.sourceFile));
     }
 };
 

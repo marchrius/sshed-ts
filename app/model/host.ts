@@ -115,6 +115,7 @@ export default class Host {
     public user: string;
     public identityFile: string;
     public options: HostOptions;
+    public sourceFile: string = '';
     private creds: keychain.Record | null = null;
 
     public constructor() {

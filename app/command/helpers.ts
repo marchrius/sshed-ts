@@ -3,7 +3,8 @@ import { tmpdir, userInfo } from 'os';
 import { join } from 'path';
 import { spawn } from 'child_process';
 import { ArgumentsCamelCase } from 'yargs';
-import { checkbox, confirm, password, search } from '@inquirer/prompts';
+import { checkbox, confirm, password } from '@inquirer/prompts';
+import { searchableSelect } from '@app/command/searchPrompt';
 import ansiColors from 'ansi-colors';
 import SSH, { Config } from '@app/model/config';
 import Host from '@app/model/host';
@@ -51,7 +52,7 @@ export async function askServerKey(config: Config): Promise<string> {
     if (hosts.length === 0) {
         throw new Error('Servers list is empty');
     }
-    return search({
+    return searchableSelect({
         message: 'Choose server:',
         pageSize: 16,
         source: (term) => {
@@ -96,7 +97,11 @@ export async function prepareSshCommand(
         args.push('sshpass', `-p ${pw}`);
     }
 
-    args.push(bin, `-F ${config.path}`);
+    const sshConfigFile =
+        srv.sourceFile && !config.isIncludedByMain(srv.sourceFile)
+            ? srv.sourceFile
+            : config.path;
+    args.push(bin, `-F ${sshConfigFile}`);
 
     let tempKeyFile: string | null = null;
     const pk = await srv.privateKey();

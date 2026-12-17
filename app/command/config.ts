@@ -1,5 +1,5 @@
 import { ArgumentsCamelCase, CommandModule } from 'yargs';
-import { editor } from '@inquirer/prompts';
+import { editor, select } from '@inquirer/prompts';
 import { initContext } from '@app/command/helpers';
 
 const configAction = async (args: ArgumentsCamelCase): Promise<void> => {
@@ -9,11 +9,20 @@ const configAction = async (args: ArgumentsCamelCase): Promise<void> => {
 
 const configEditAction = async (args: ArgumentsCamelCase): Promise<void> => {
     const { config } = await initContext(args);
+    const targetFile =
+        config.files.length > 1
+            ? await select({
+                  message: 'Choose config file to edit:',
+                  choices: config.files.map((f) => ({ name: f.path, value: f.path })),
+              })
+            : config.path;
+
+    const entry = config.files.find((f) => f.path === targetFile);
     const updated = await editor({
         message: 'Edit SSH config:',
-        default: config.toString(),
+        default: entry ? entry.cfg.toString() : config.toString(),
     });
-    config.saveContent(updated);
+    config.saveContent(updated, targetFile);
 };
 
 const config: CommandModule = {

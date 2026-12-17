@@ -1,4 +1,5 @@
 import { userInfo } from 'os';
+import { join } from 'path';
 import { ArgumentsCamelCase, CommandModule } from 'yargs';
 import { confirm, editor, input, password, select } from '@inquirer/prompts';
 import Host from '@app/model/host';
@@ -63,11 +64,49 @@ async function askForIdentityFile(config: Config, srv: Host): Promise<{ keyFile:
     return { keyFile, keyFileContent };
 }
 
+async function askTargetFile(config: Config, defaultAlias: string): Promise<string> {
+    if (config.files.length <= 1 && config.extraDirs.length === 0) {
+        return config.path;
+    }
+
+    const NEW_FILE_PREFIX = '__new__:';
+    const choices = config.files.map((f) => ({
+        name: f.path,
+        value: f.path,
+    }));
+
+    for (const dir of config.extraDirs) {
+        choices.push({
+            name: `Create new file in ${dir}/`,
+            value: `${NEW_FILE_PREFIX}${dir}`,
+        });
+    }
+
+    const selected = await select({
+        message: 'Target config file:',
+        choices,
+        default: config.path,
+    });
+
+    if (selected.startsWith(NEW_FILE_PREFIX)) {
+        const dir = selected.slice(NEW_FILE_PREFIX.length);
+        const filename = await input({
+            message: 'New config filename:',
+            default: `${defaultAlias}.conf`,
+            validate: (v) => (v.trim() === '' ? 'Filename is required' : true),
+        });
+        return join(dir, filename.trim());
+    }
+
+    return selected;
+}
+
 const action = async (args: ArgumentsCamelCase): Promise<void> => {
     const { config } = await initContext(args);
     const keyArg = (args['key'] as string | undefined) ?? '';
 
-    let h: Host | null = keyArg !== '' ? config.get(keyArg) : null;
+    const existingHost = keyArg !== '' ? config.get(keyArg) : null;
+    let h = existingHost;
     if (!h) {
         h = new Host();
         h.key = keyArg;
@@ -129,8 +168,10 @@ const action = async (args: ArgumentsCamelCase): Promise<void> => {
         newHost.options[optKey] = optVal;
     }
 
+    const targetFile = existingHost?.sourceFile || (await askTargetFile(config, newHost.key));
+
     await keychain.Put(newHost.key, new keychain.Record(pw, keyFileContent));
-    config.add(newHost);
+    config.add(newHost, targetFile);
     config.save();
 };
 
