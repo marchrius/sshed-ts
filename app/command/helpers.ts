@@ -58,6 +58,9 @@ function formatHostInfo(config: Config, key: string): string[] {
     for (const f of srv.localForward) lines.push(`${ansiColors.green('LocalForward')}: ${f}`);
     for (const f of srv.remoteForward) lines.push(`${ansiColors.green('RemoteForward')}: ${f}`);
     for (const f of srv.dynamicForward) lines.push(`${ansiColors.green('DynamicForward')}: ${f}`);
+    for (const [optKey, optVal] of Object.entries(srv.options)) {
+        if (optVal !== '') lines.push(`${ansiColors.green(optKey)}: ${optVal}`);
+    }
     if (srv.sourceFile && resolve(srv.sourceFile) !== resolve(config.path)) {
         lines.push(`${ansiColors.green('Source')}: ${srv.sourceFile}`);
     }
