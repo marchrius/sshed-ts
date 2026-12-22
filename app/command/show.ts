@@ -34,6 +34,11 @@ const action = async (args: ArgumentsCamelCase): Promise<void> => {
     for (const fwd of srv.dynamicForward) {
         printer.printf(f, ansiColors.green('DynamicForward'), ansiColors.white(fwd));
     }
+    for (const [optKey, optVal] of Object.entries(srv.options)) {
+        if (optVal !== '') {
+            printer.printf(f, ansiColors.green(optKey), ansiColors.white(optVal));
+        }
+    }
     if (srv.sourceFile !== '' && resolve(srv.sourceFile) !== resolve(config.path)) {
         printer.printf(f, ansiColors.green('Source'), ansiColors.white(srv.sourceFile));
     }
