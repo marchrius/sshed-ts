@@ -78,6 +78,14 @@ sshed help [global options] command [command options] [arguments...]
 | `--help` | — | Show help | — |
 | `--version` | — | Show version number | — |
 
+Examples:
+
+```bash
+sshed --config ~/.ssh/work_config --keychain ~/.sshed-work list
+SSHED_CONFIG_FILE=~/.ssh/work_config SSHED_KEYCHAIN=~/.sshed-work sshed to prod
+sshed --bin /usr/local/bin/ssh to prod
+```
+
 ## Interactive Lists & Host Preview
 
 Whenever `[key]` is omitted in `show`, `remove`, `to`, `tunnel`, or `at`, `sshed` opens an interactive filterable list:
@@ -109,7 +117,8 @@ sshed list
 Displays details for a host (`Hostname`, `Port`, `User`, `IdentityFile`, `LocalForward`, `RemoteForward`, `DynamicForward`, all extra SSH options, and `Source` if defined outside the main config file).
 
 ```bash
-sshed show [key]
+sshed show          # Choose host interactively
+sshed show prod     # Show details for "prod"
 ```
 
 ### `add`
@@ -121,7 +130,8 @@ Interactively adds a new host or edits an existing one:
 - When multiple config files or `.d` directories exist, lets you choose which file to write to (or create a new `<alias>.conf` file inside `config.d/` or `ssh.d/`).
 
 ```bash
-sshed add [key]
+sshed add           # Add a new host interactively
+sshed add prod      # Edit existing host "prod" (or create with alias "prod")
 ```
 
 ### `remove`
@@ -129,7 +139,8 @@ sshed add [key]
 Removes a host from the exact SSH config file where it is defined.
 
 ```bash
-sshed remove [key]
+sshed remove        # Choose host interactively
+sshed remove prod   # Remove "prod"
 ```
 
 ### `to`
@@ -143,6 +154,14 @@ sshed to [key] [-v|--verbose]
 | Option | Description |
 | --- | --- |
 | `-v`, `--verbose` | Print executed command and pass `-v` to `ssh` |
+
+Examples:
+
+```bash
+sshed to            # Choose host interactively
+sshed to prod       # Connect to "prod"
+sshed to prod -v    # Connect with verbose SSH debug output
+```
 
 ### `at`
 
@@ -166,6 +185,7 @@ Examples:
 sshed at                        # Interactive multi-select + command prompt
 sshed at prod "uptime"          # Run on a single host
 sshed at -s                     # Stream real-time prefixed output
+sshed at -s prod "tail -n 20 /var/log/syslog"
 sshed at -l                     # Live ANSI multi-panel dashboard
 sshed at -t                     # Open tiled tmux panes
 ```
@@ -195,11 +215,16 @@ If `-L`, `-R`, and `-D` are omitted, `sshed tunnel` lets you use forwards saved 
 Examples:
 
 ```bash
-sshed tunnel prod -L 5432:127.0.0.1:5432
-sshed tunnel prod -L 8080:127.0.0.1:80 -L 6379:127.0.0.1:6379 -b
-sshed tunnel prod -D 1080 -b
-sshed tunnel list
-sshed tunnel stop prod
+sshed tunnel                                          # Interactive host & forward prompt
+sshed tunnel prod -L 5432:127.0.0.1:5432              # Local forward (foreground)
+sshed tunnel prod -L 5432:127.0.0.1:5432 -v           # Local forward with verbose output
+sshed tunnel prod -R 9000:127.0.0.1:3000              # Remote forward (foreground)
+sshed tunnel prod -L 8080:127.0.0.1:80 -L 6379:127.0.0.1:6379 -b   # Multiple forwards in background
+sshed tunnel prod -D 1080 -b                          # SOCKS5 proxy in background
+sshed tunnel list                                     # List active background tunnels
+sshed tunnel stop prod                                # Stop tunnel(s) for "prod"
+sshed tunnel stop 12345                               # Stop tunnel by PID
+sshed tunnel stop all                                 # Stop all background tunnels
 ```
 
 ### `encrypt`
