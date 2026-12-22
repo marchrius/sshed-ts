@@ -25,6 +25,15 @@ const action = async (args: ArgumentsCamelCase): Promise<void> => {
     if (srv.identityFile !== '') {
         printer.printf(f, ansiColors.green('IdentityFile'), ansiColors.white(srv.identityFile));
     }
+    for (const fwd of srv.localForward) {
+        printer.printf(f, ansiColors.green('LocalForward'), ansiColors.white(fwd));
+    }
+    for (const fwd of srv.remoteForward) {
+        printer.printf(f, ansiColors.green('RemoteForward'), ansiColors.white(fwd));
+    }
+    for (const fwd of srv.dynamicForward) {
+        printer.printf(f, ansiColors.green('DynamicForward'), ansiColors.white(fwd));
+    }
     if (srv.sourceFile !== '' && resolve(srv.sourceFile) !== resolve(config.path)) {
         printer.printf(f, ansiColors.green('Source'), ansiColors.white(srv.sourceFile));
     }

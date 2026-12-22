@@ -79,6 +79,7 @@ export async function askServersKeys(config: Config): Promise<string[]> {
 
 export interface PreparedCommand {
     argv: string[];
+    tempKeyFile: string | null;
     cleanup: () => void;
 }
 
@@ -87,7 +88,8 @@ export async function prepareSshCommand(
     bin: string,
     srv: Host,
     verbose: boolean,
-    command: string
+    command: string,
+    extraArgs: string[] = []
 ): Promise<PreparedCommand> {
     const username = srv.user !== '' ? srv.user : userInfo().username;
     const argv: string[] = [];
@@ -111,12 +113,6 @@ export async function prepareSshCommand(
         srv.identityFile = tempKeyFile;
     }
 
-    if (srv.user !== '') {
-        argv.push(`${username}@${srv.hostname}`);
-    } else {
-        argv.push(srv.hostname);
-    }
-
     if (srv.port !== '') {
         argv.push('-p', srv.port);
     }
@@ -127,6 +123,16 @@ export async function prepareSshCommand(
 
     if (verbose) {
         argv.push('-v');
+    }
+
+    if (extraArgs.length > 0) {
+        argv.push(...extraArgs);
+    }
+
+    if (srv.user !== '') {
+        argv.push(`${username}@${srv.hostname}`);
+    } else {
+        argv.push(srv.hostname);
     }
 
     if (command !== '') {
@@ -147,7 +153,7 @@ export async function prepareSshCommand(
         }
     };
 
-    return { argv, cleanup };
+    return { argv, tempKeyFile, cleanup };
 }
 
 export function runShellInteractive(argv: string[]): Promise<number> {
@@ -221,4 +227,21 @@ export function runShellStream(
             resolve(code ?? 0);
         });
     });
+}
+
+export function runShellBackground(argv: string[], logFile: string): number {
+    const outFd = fs.openSync(logFile, 'a');
+    try {
+        const child = spawn(argv[0], argv.slice(1), {
+            detached: true,
+            stdio: ['ignore', outFd, outFd],
+        });
+        child.unref();
+        if (!child.pid) {
+            throw new Error('Failed to start background process');
+        }
+        return child.pid;
+    } finally {
+        fs.closeSync(outFd);
+    }
 }

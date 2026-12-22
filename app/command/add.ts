@@ -168,6 +168,34 @@ const action = async (args: ArgumentsCamelCase): Promise<void> => {
         newHost.options[optKey] = optVal;
     }
 
+    while (true) {
+        const addTunnel = await confirm({
+            message: 'Add SSH tunnel forward?',
+            default: false,
+        });
+        if (!addTunnel) {
+            break;
+        }
+        const fwdType = await select<'local' | 'remote' | 'dynamic'>({
+            message: 'Forward type:',
+            choices: [
+                { name: 'LocalForward', value: 'local' },
+                { name: 'RemoteForward', value: 'remote' },
+                { name: 'DynamicForward', value: 'dynamic' },
+            ],
+        });
+        const fwdValue = await input({
+            message:
+                fwdType === 'dynamic'
+                    ? 'Value (e.g. 127.0.0.1:1080):'
+                    : 'Value (e.g. 127.0.0.1:8080 127.0.0.1:80):',
+            validate: (v) => (v.trim() === '' ? 'Value is required' : true),
+        });
+        if (fwdType === 'local') newHost.localForward.push(fwdValue.trim());
+        else if (fwdType === 'remote') newHost.remoteForward.push(fwdValue.trim());
+        else newHost.dynamicForward.push(fwdValue.trim());
+    }
+
     const targetFile = existingHost?.sourceFile || (await askTargetFile(config, newHost.key));
 
     await keychain.Put(newHost.key, new keychain.Record(pw, keyFileContent));
