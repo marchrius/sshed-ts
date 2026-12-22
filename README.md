@@ -9,9 +9,20 @@
   - [Build from Source](#build-from-source)
 - [Usage](#usage)
 - [Global Options](#global-options)
+- [Interactive Lists & Host Preview](#interactive-lists--host-preview)
 - [Commands](#commands)
+  - [`list`](#list)
+  - [`show`](#show)
+  - [`add`](#add)
+  - [`remove`](#remove)
+  - [`to`](#to)
+  - [`at`](#at)
+  - [`tunnel`](#tunnel)
+  - [`encrypt`](#encrypt)
+  - [`config`](#config)
+  - [`completion`](#completion)
+- [Multi-file SSH Config (`Include`, `config.d/`, `ssh.d/`)](#multi-file-ssh-config-include-configd-sshd)
 - [Keychain & Encryption](#keychain--encryption)
-- [Shell Completion](#shell-completion)
 - [Development](#development)
 - [License](#license)
 
@@ -22,6 +33,8 @@
 ```bash
 curl -fsSL https://raw.githubusercontent.com/marchrius/sshed-ts/main/install.sh | bash
 ```
+
+`install.sh` downloads the prebuilt standalone binary for your OS/architecture (`linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`) and automatically installs Zsh and Bash completion files into system completion directories without modifying `~/.zshrc` or `~/.bashrc`.
 
 Supported environment variables for `install.sh`:
 
@@ -65,36 +78,169 @@ sshed help [global options] command [command options] [arguments...]
 | `--help` | — | Show help | — |
 | `--version` | — | Show version number | — |
 
+## Interactive Lists & Host Preview
+
+Whenever `[key]` is omitted in `show`, `remove`, `to`, `tunnel`, or `at`, `sshed` opens an interactive filterable list:
+
+| Key | Action |
+| --- | --- |
+| Type any text | Filter hosts in real time |
+| `↑` / `↓` | Move selection up / down |
+| `PgUp` / `PgDn` | Scroll by page (16 items) |
+| `Space` | Toggle host selection (multi-select in `at`) |
+| `→` | Toggle fixed-height host info panel at the bottom |
+| `Tab` | Toggle full-page view with all host details |
+| `←` | Close host info view and return to list |
+| `Enter` | Confirm selection |
+| `Esc` | Close info view (if open), or exit cleanly |
+
 ## Commands
 
-| Command | Description |
-| --- | --- |
-| `sshed show [key]` | Shows host details (`Hostname`, `Port`, `User`, `IdentityFile`) |
-| `sshed list` | Lists all configured hosts |
-| `sshed add [key]` | Adds or edits a host interactively (including credentials and extra SSH options) |
-| `sshed remove [key]` | Removes a host from SSH config |
-| `sshed to [key] [-v\|--verbose]` | Connects to a host via `ssh` (and `sshpass` if a password is stored) |
-| `sshed at [key] [cmd]` | Executes a command on one or multiple hosts in parallel |
-| `sshed encrypt` | Encrypts the keychain database with a password |
-| `sshed config` | Prints the current SSH config file |
-| `sshed config edit` | Opens the SSH config file in your default editor |
-| `sshed completion` | Generates shell completion script |
+### `list`
 
-When `[key]` is omitted in `show`, `remove`, `to`, or `at`, `sshed` opens an interactive filterable list of hosts.
+Lists all configured host aliases (excluding wildcard patterns such as `*`, `!`, `?`).
+
+```bash
+sshed list
+```
+
+### `show`
+
+Displays details for a host (`Hostname`, `Port`, `User`, `IdentityFile`, `LocalForward`, `RemoteForward`, `DynamicForward`, all extra SSH options, and `Source` if defined outside the main config file).
+
+```bash
+sshed show [key]
+```
+
+### `add`
+
+Interactively adds a new host or edits an existing one:
+- Prompts for `Alias`, `Hostname`, `Port`, `User`, and optional `Password` (stored in keychain).
+- `IdentityFile`: choose an existing key path discovered in your SSH config, enter a custom path, paste private key content via editor (stored in keychain), or leave empty.
+- Optionally add extra SSH options (e.g. `ForwardAgent`, `IdentitiesOnly`, `ProxyJump`) and tunnel forwards (`LocalForward`, `RemoteForward`, `DynamicForward`).
+- When multiple config files or `.d` directories exist, lets you choose which file to write to (or create a new `<alias>.conf` file inside `config.d/` or `ssh.d/`).
+
+```bash
+sshed add [key]
+```
+
+### `remove`
+
+Removes a host from the exact SSH config file where it is defined.
+
+```bash
+sshed remove [key]
+```
+
+### `to`
+
+Connects interactively to a host using `ssh` (automatically using `sshpass` if a password is stored in the keychain, or a temporary `0600` key file if private key contents were stored in the keychain).
+
+```bash
+sshed to [key] [-v|--verbose]
+```
+
+| Option | Description |
+| --- | --- |
+| `-v`, `--verbose` | Print executed command and pass `-v` to `ssh` |
+
+### `at`
+
+Executes a command on one or multiple hosts in parallel.
+
+```bash
+sshed at [key] [cmd] [-s|--stream] [-l|--live] [-t|--tmux]
+```
+
+| Option | Description |
+| --- | --- |
+| `-s`, `--stream` | Stream `stdout`/`stderr` in real time prefixed with `[host]` |
+| `-l`, `--live` | Show a live multi-panel ANSI dashboard in the terminal |
+| `-t`, `--tmux` | Open tiled `tmux` panes for each host (with mouse support enabled) |
+
+Without `-s`, `-l`, or `-t`, output is buffered per host and printed cleanly once each command finishes.
+
+Examples:
+
+```bash
+sshed at                        # Interactive multi-select + command prompt
+sshed at prod "uptime"          # Run on a single host
+sshed at -s                     # Stream real-time prefixed output
+sshed at -l                     # Live ANSI multi-panel dashboard
+sshed at -t                     # Open tiled tmux panes
+```
+
+### `tunnel`
+
+Opens an SSH tunnel (`-N` with `ExitOnForwardFailure=yes` and `ServerAliveInterval=30`) in foreground or background.
+
+```bash
+sshed tunnel [key] [-L <spec>] [-R <spec>] [-D <spec>] [-b|--background] [-v|--verbose]
+sshed tunnel list
+sshed tunnel stop [target]
+```
+
+| Subcommand / Option | Description |
+| --- | --- |
+| `-L`, `--local <spec>` | Local forward (`[bind:]localPort:remoteHost:remotePort`, repeatable) |
+| `-R`, `--remote <spec>` | Remote forward (`[bind:]remotePort:localHost:localPort`, repeatable) |
+| `-D`, `--dynamic <spec>` | Dynamic SOCKS5 proxy (`[bind:]localPort`, repeatable) |
+| `-b`, `--background` | Run tunnel in background (tracked in `~/.sshed-tunnels.json`) |
+| `-v`, `--verbose` | Verbose `ssh` output |
+| `tunnel list` | List active background tunnels (PID, host, forwards, start time) |
+| `tunnel stop [target]` | Stop a background tunnel by PID, host alias, `all`, or interactive prompt |
+
+If `-L`, `-R`, and `-D` are omitted, `sshed tunnel` lets you use forwards saved in the host's SSH config or configure one interactively.
+
+Examples:
+
+```bash
+sshed tunnel prod -L 5432:127.0.0.1:5432
+sshed tunnel prod -L 8080:127.0.0.1:80 -L 6379:127.0.0.1:6379 -b
+sshed tunnel prod -D 1080 -b
+sshed tunnel list
+sshed tunnel stop prod
+```
+
+### `encrypt`
+
+Encrypts the keychain database with a password (or re-encrypts it with a new password).
+
+```bash
+sshed encrypt
+```
+
+### `config`
+
+Displays or edits the SSH config. When multiple files are loaded (`Include` / `config.d/` / `ssh.d/`), `config edit` lets you choose which file to edit.
+
+```bash
+sshed config
+sshed config edit
+```
+
+### `completion`
+
+Generates the shell completion script for Bash or Zsh (supports dynamic host alias completion for `show`, `add`, `remove`, `to`, `at`, and `tunnel`).
+
+```bash
+sshed completion
+```
+
+## Multi-file SSH Config (`Include`, `config.d/`, `ssh.d/`)
+
+`sshed` discovers hosts across:
+1. The main SSH config file (`--config`, default `~/.ssh/config`)
+2. Any files matched by `Include` directives inside the main config (supporting `~/` and globs)
+3. Any files inside `config.d/` and `ssh.d/` next to the main config file
+
+When the same alias appears in multiple files, the first match wins (matching OpenSSH behavior). Edits and removals are written back to the exact file where the host is defined.
 
 ## Keychain & Encryption
 
 - Credentials (optional passwords and pasted private key contents) are stored in a local SQLite database (`bun:sqlite`) at `~/.sshed` with `0600` permissions.
 - On first run, `sshed` asks whether you want to protect the keychain with a password.
-- You can also encrypt an existing keychain at any time with `sshed encrypt` (uses `aes-256-ctr` with keys derived via `scryptSync`).
-
-## Shell Completion
-
-Generate and load the completion script for bash/zsh (supports host alias completion for `show`, `add`, `remove`, `to`, and `at`):
-
-```bash
-sshed completion >> ~/.bashrc   # or ~/.zshrc
-```
+- You can encrypt an existing keychain at any time with `sshed encrypt` (uses `aes-256-ctr` with keys derived via `scryptSync`).
 
 ## Development
 
@@ -102,6 +248,7 @@ sshed completion >> ~/.bashrc   # or ~/.zshrc
 bun run start -- --help   # Run CLI from TypeScript source
 bun run typecheck         # Run TypeScript type checking (tsc --noEmit)
 bun run build             # Build standalone binary in dist/sshed
+bun run build:all         # Cross-compile linux/darwin x64/arm64 binaries
 ```
 
 ## License
