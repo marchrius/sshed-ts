@@ -60,13 +60,25 @@ function collectFilesInDir(dirPath: string): string[] {
 }
 
 function getSectionPatterns(section: Section): string[] {
-    if (Array.isArray(section.value)) {
-        return section.value.map((v) => v.val);
+    const raw = Array.isArray(section.value)
+        ? section.value.map((v) => v.val)
+        : typeof section.value === 'string'
+          ? section.value.split(/\s+/).filter(Boolean)
+          : [];
+
+    const patterns: string[] = [];
+    for (const token of raw) {
+        const hashIdx = token.indexOf('#');
+        if (hashIdx !== -1) {
+            const beforeHash = token.slice(0, hashIdx);
+            if (beforeHash) {
+                patterns.push(beforeHash);
+            }
+            break;
+        }
+        patterns.push(token);
     }
-    if (typeof section.value === 'string') {
-        return section.value.split(/\s+/).filter(Boolean);
-    }
-    return [];
+    return patterns;
 }
 
 export interface ParsedFile {
@@ -179,6 +191,36 @@ export class Config {
         const added = entry.cfg.find({ Host: h.key }) as Section | undefined;
         if (added) {
             added.after = '\n';
+            for (const val of h.localForward) {
+                added.config.push({
+                    type: LineType.DIRECTIVE,
+                    before: '  ',
+                    after: '\n',
+                    separator: ' ',
+                    param: 'LocalForward',
+                    value: val,
+                } as unknown as Directive);
+            }
+            for (const val of h.remoteForward) {
+                added.config.push({
+                    type: LineType.DIRECTIVE,
+                    before: '  ',
+                    after: '\n',
+                    separator: ' ',
+                    param: 'RemoteForward',
+                    value: val,
+                } as unknown as Directive);
+            }
+            for (const val of h.dynamicForward) {
+                added.config.push({
+                    type: LineType.DIRECTIVE,
+                    before: '  ',
+                    after: '\n',
+                    separator: ' ',
+                    param: 'DynamicForward',
+                    value: val,
+                } as unknown as Directive);
+            }
             added.config.unshift({
                 type: LineType.COMMENT,
                 before: '  ',

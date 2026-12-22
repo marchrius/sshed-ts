@@ -114,6 +114,9 @@ export default class Host {
     public port: string;
     public user: string;
     public identityFile: string;
+    public localForward: string[];
+    public remoteForward: string[];
+    public dynamicForward: string[];
     public options: HostOptions;
     public sourceFile: string = '';
     private creds: keychain.Record | null = null;
@@ -124,6 +127,9 @@ export default class Host {
         this.port = '';
         this.user = '';
         this.identityFile = '';
+        this.localForward = [];
+        this.remoteForward = [];
+        this.dynamicForward = [];
         this.options = {};
     }
 
@@ -149,6 +155,15 @@ export default class Host {
                         break;
                     case 'identityfile':
                         hh.identityFile = val;
+                        break;
+                    case 'localforward':
+                        hh.localForward.push(val);
+                        break;
+                    case 'remoteforward':
+                        hh.remoteForward.push(val);
+                        break;
+                    case 'dynamicforward':
+                        hh.dynamicForward.push(val);
                         break;
                     default:
                         hh.options[c.param] = val;

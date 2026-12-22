@@ -11,9 +11,10 @@ import toCommand from '@app/command/to';
 import atCommand from '@app/command/at';
 import encryptCommand from '@app/command/encrypt';
 import configCommand from '@app/command/config';
+import tunnelCommand from '@app/command/tunnel';
 import SSH from '@app/model/config';
 
-const SERVER_COMPLETION_COMMANDS = new Set(['show', 'add', 'remove', 'to', 'at']);
+const SERVER_COMPLETION_COMMANDS = new Set(['show', 'add', 'remove', 'to', 'at', 'tunnel']);
 
 (() => {
     const homeDir = homedir();
@@ -29,6 +30,7 @@ const SERVER_COMPLETION_COMMANDS = new Set(['show', 'add', 'remove', 'to', 'at']
         .command(atCommand)
         .command(encryptCommand)
         .command(configCommand)
+        .command(tunnelCommand)
         .option('non-strict', {
             type: 'boolean',
             default: process.env.SSHED_NON_STRICT?.toLowerCase() === 'true' || process.env.SSHED_NON_STRICT === '1',
