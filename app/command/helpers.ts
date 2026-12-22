@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import { tmpdir, userInfo } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { ArgumentsCamelCase } from 'yargs';
 import { confirm, password } from '@inquirer/prompts';
@@ -47,6 +47,23 @@ export async function initContext(args: ArgumentsCamelCase): Promise<CommandCont
     return { config, bin };
 }
 
+function formatHostInfo(config: Config, key: string): string[] {
+    const srv = config.get(key);
+    if (!srv) return [];
+    const lines: string[] = [];
+    if (srv.hostname) lines.push(`${ansiColors.green('Hostname')}: ${srv.hostname}`);
+    if (srv.port) lines.push(`${ansiColors.green('Port')}: ${srv.port}`);
+    if (srv.user) lines.push(`${ansiColors.green('User')}: ${srv.user}`);
+    if (srv.identityFile) lines.push(`${ansiColors.green('IdentityFile')}: ${srv.identityFile}`);
+    for (const f of srv.localForward) lines.push(`${ansiColors.green('LocalForward')}: ${f}`);
+    for (const f of srv.remoteForward) lines.push(`${ansiColors.green('RemoteForward')}: ${f}`);
+    for (const f of srv.dynamicForward) lines.push(`${ansiColors.green('DynamicForward')}: ${f}`);
+    if (srv.sourceFile && resolve(srv.sourceFile) !== resolve(config.path)) {
+        lines.push(`${ansiColors.green('Source')}: ${srv.sourceFile}`);
+    }
+    return lines;
+}
+
 export async function askServerKey(config: Config): Promise<string> {
     const hosts = Array.from(config.getAll().keys()).sort();
     if (hosts.length === 0) {
@@ -61,6 +78,7 @@ export async function askServerKey(config: Config): Promise<string> {
                 .filter((h) => h.toLowerCase().includes(query))
                 .map((h) => ({ name: h, value: h }));
         },
+        getInfo: (key) => formatHostInfo(config, key),
     });
 }
 
@@ -74,6 +92,7 @@ export async function askServersKeys(config: Config): Promise<string[]> {
         choices: hosts.map((h) => ({ name: h, value: h })),
         pageSize: 16,
         required: true,
+        getInfo: (key) => formatHostInfo(config, key),
     });
 }
 

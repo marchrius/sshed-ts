@@ -26,10 +26,24 @@ export interface SearchChoice {
     value: string;
 }
 
+const INFO_BOX_HEIGHT = 6;
+
+function formatFixedInfoBox(lines: string[]): string {
+    const body = lines.length > 0 ? [...lines] : [ansiColors.dim('No details available')];
+    if (body.length > INFO_BOX_HEIGHT) {
+        body.splice(INFO_BOX_HEIGHT - 1, body.length - (INFO_BOX_HEIGHT - 1), ansiColors.dim('… (Tab for full info)'));
+    }
+    while (body.length < INFO_BOX_HEIGHT) {
+        body.push('');
+    }
+    return [ansiColors.dim('────────────────────────────────────────'), ...body].join('\n');
+}
+
 export interface SearchConfig {
     message: string;
     pageSize?: number;
     source: (term: string | undefined) => SearchChoice[] | Promise<SearchChoice[]>;
+    getInfo?: (value: string) => string[];
 }
 
 const searchTheme = {
@@ -47,6 +61,7 @@ export const searchableSelect = createPrompt<string, SearchConfig>((config, done
     const [status, setStatus] = useState<'loading' | 'idle' | 'done'>('loading');
     const [searchTerm, setSearchTerm] = useState('');
     const [searchResults, setSearchResults] = useState<SearchChoice[]>([]);
+    const [infoMode, setInfoMode] = useState<'none' | 'inline' | 'full'>('none');
     const prefix = usePrefix({ status, theme });
 
     const bounds = useMemo(() => {
@@ -76,6 +91,10 @@ export const searchableSelect = createPrompt<string, SearchConfig>((config, done
 
     useKeypress((key, rl) => {
         if (key.name === 'escape') {
+            if (infoMode !== 'none') {
+                setInfoMode('none');
+                return;
+            }
             setStatus('done');
             if (process.stdin.isTTY && typeof process.stdin.setRawMode === 'function') {
                 process.stdin.setRawMode(false);
@@ -92,8 +111,14 @@ export const searchableSelect = createPrompt<string, SearchConfig>((config, done
             }
         } else if (isTabKey(key) && selectedChoice) {
             rl.clearLine(0);
-            rl.write(selectedChoice.name);
-            setSearchTerm(selectedChoice.name);
+            rl.write(searchTerm);
+            if (config.getInfo) {
+                setInfoMode(infoMode === 'full' ? 'none' : 'full');
+            }
+        } else if (status !== 'loading' && key.name === 'right' && config.getInfo) {
+            setInfoMode(infoMode === 'inline' ? 'none' : 'inline');
+        } else if (status !== 'loading' && key.name === 'left' && infoMode !== 'none') {
+            setInfoMode('none');
         } else if (status !== 'loading' && (isUpKey(key) || isDownKey(key))) {
             if (searchResults.length > 0) {
                 const offset = isUpKey(key) ? -1 : 1;
@@ -117,6 +142,22 @@ export const searchableSelect = createPrompt<string, SearchConfig>((config, done
         return [prefix, message, theme.style.answer(selectedChoice.name)].filter(Boolean).join(' ');
     }
 
+    if (infoMode === 'full' && selectedChoice && config.getInfo) {
+        const infoLines = config.getInfo(selectedChoice.value);
+        const infoBody =
+            infoLines.length > 0 ? infoLines.join('\n') : ansiColors.dim('No details available');
+        const infoHelp = theme.style.keysHelpTip([
+            ['← / Esc / Tab', 'back'],
+            ['⏎', 'select'],
+        ]);
+        return [
+            [prefix, message, ansiColors.cyan(selectedChoice.name)].filter(Boolean).join(' '),
+            infoBody,
+            '',
+            infoHelp,
+        ].join('\n');
+    }
+
     const page = usePagination({
         items: searchResults,
         active,
@@ -130,11 +171,14 @@ export const searchableSelect = createPrompt<string, SearchConfig>((config, done
     });
 
     const searchStr = searchTerm ? theme.style.searchTerm(searchTerm) : '';
-    const helpLine = theme.style.keysHelpTip([
+    const helpItems: [string, string][] = [
         ['↑↓ / PgUp PgDn', 'navigate'],
+        ...(config.getInfo && infoMode === 'none' ? ([['→', 'info']] as [string, string][]) : []),
+        ...(config.getInfo ? ([['Tab', 'full info']] as [string, string][]) : []),
         ['⏎', 'select'],
-        ['Esc', 'exit'],
-    ]);
+        infoMode !== 'none' ? ['← / Esc', 'back'] : ['Esc', 'exit'],
+    ];
+    const helpLine = theme.style.keysHelpTip(helpItems);
     const error =
         searchResults.length === 0 && searchTerm !== '' && status === 'idle'
             ? theme.style.error('No results found')
@@ -146,7 +190,18 @@ export const searchableSelect = createPrompt<string, SearchConfig>((config, done
     }
     const body = error ? error : pageLines.join('\n');
 
-    return [[prefix, message, searchStr].filter(Boolean).join(' '), body, '', helpLine].join('\n');
+    const infoBlock =
+        infoMode === 'inline' && selectedChoice && config.getInfo
+            ? formatFixedInfoBox(config.getInfo(selectedChoice.value))
+            : '';
+
+    return [
+        [prefix, message, searchStr].filter(Boolean).join(' '),
+        body,
+        ...(infoBlock ? [infoBlock] : []),
+        '',
+        helpLine,
+    ].join('\n');
 });
 
 export interface CheckboxConfig {
@@ -154,6 +209,7 @@ export interface CheckboxConfig {
     pageSize?: number;
     required?: boolean;
     choices: SearchChoice[];
+    getInfo?: (value: string) => string[];
 }
 
 export const searchableCheckbox = createPrompt<string[], CheckboxConfig>((config, done) => {
@@ -163,6 +219,7 @@ export const searchableCheckbox = createPrompt<string[], CheckboxConfig>((config
     const [searchTerm, setSearchTerm] = useState('');
     const [selected, setSelected] = useState<string[]>([]);
     const [errorMsg, setErrorMsg] = useState('');
+    const [infoMode, setInfoMode] = useState<'none' | 'inline' | 'full'>('none');
     const prefix = usePrefix({ status, theme });
 
     const filtered = useMemo(() => {
@@ -182,6 +239,10 @@ export const searchableCheckbox = createPrompt<string[], CheckboxConfig>((config
     useKeypress((key, rl) => {
         setErrorMsg('');
         if (key.name === 'escape') {
+            if (infoMode !== 'none') {
+                setInfoMode('none');
+                return;
+            }
             setStatus('done');
             if (process.stdin.isTTY && typeof process.stdin.setRawMode === 'function') {
                 process.stdin.setRawMode(false);
@@ -196,6 +257,12 @@ export const searchableCheckbox = createPrompt<string[], CheckboxConfig>((config
             }
             setStatus('done');
             done(selected);
+        } else if (isTabKey(key) && currentItem) {
+            rl.clearLine(0);
+            rl.write(searchTerm);
+            if (config.getInfo) {
+                setInfoMode(infoMode === 'full' ? 'none' : 'full');
+            }
         } else if (key.name === 'space' && currentItem) {
             rl.clearLine(0);
             rl.write(searchTerm);
@@ -203,6 +270,10 @@ export const searchableCheckbox = createPrompt<string[], CheckboxConfig>((config
             setSelected(
                 selected.includes(val) ? selected.filter((v) => v !== val) : [...selected, val]
             );
+        } else if (key.name === 'right' && config.getInfo) {
+            setInfoMode(infoMode === 'inline' ? 'none' : 'inline');
+        } else if (key.name === 'left' && infoMode !== 'none') {
+            setInfoMode('none');
         } else if (isUpKey(key) || isDownKey(key)) {
             if (filtered.length > 0) {
                 const offset = isUpKey(key) ? -1 : 1;
@@ -225,6 +296,19 @@ export const searchableCheckbox = createPrompt<string[], CheckboxConfig>((config
 
     if (status === 'done') {
         return [prefix, message, theme.style.answer(selected.join(', '))].filter(Boolean).join(' ');
+    }
+
+    if (infoMode === 'full' && currentItem && config.getInfo) {
+        const infoLines = config.getInfo(currentItem.value);
+        const infoBody =
+            infoLines.length > 0 ? infoLines.join('\n') : ansiColors.dim('No details available');
+        const infoHelp = theme.style.keysHelpTip([['← / Esc / Tab', 'back']]);
+        return [
+            [prefix, message, ansiColors.cyan(currentItem.name)].filter(Boolean).join(' '),
+            infoBody,
+            '',
+            infoHelp,
+        ].join('\n');
     }
 
     const page = usePagination({
@@ -253,12 +337,26 @@ export const searchableCheckbox = createPrompt<string[], CheckboxConfig>((config
               : pageLines.join('\n');
 
     const searchStr = searchTerm ? theme.style.searchTerm(searchTerm) : '';
-    const helpLine = theme.style.keysHelpTip([
+    const helpItems: [string, string][] = [
         ['↑↓ / PgUp PgDn', 'navigate'],
         ['Space', 'toggle'],
+        ...(config.getInfo && infoMode === 'none' ? ([['→', 'info']] as [string, string][]) : []),
+        ...(config.getInfo ? ([['Tab', 'full info']] as [string, string][]) : []),
         ['⏎', 'confirm'],
-        ['Esc', 'exit'],
-    ]);
+        infoMode !== 'none' ? ['← / Esc', 'back'] : ['Esc', 'exit'],
+    ];
+    const helpLine = theme.style.keysHelpTip(helpItems);
 
-    return [[prefix, message, searchStr].filter(Boolean).join(' '), body, '', helpLine].join('\n');
+    const infoBlock =
+        infoMode === 'inline' && currentItem && config.getInfo
+            ? formatFixedInfoBox(config.getInfo(currentItem.value))
+            : '';
+
+    return [
+        [prefix, message, searchStr].filter(Boolean).join(' '),
+        body,
+        ...(infoBlock ? [infoBlock] : []),
+        '',
+        helpLine,
+    ].join('\n');
 });
